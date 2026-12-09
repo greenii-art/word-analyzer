@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>초로기의 단어 짜임 분석기</title>
+<style>
+:root{--green:#82B58E;--deep:#527b5d;--pale:#eef5ef;--ink:#29362c;--muted:#68766c;--line:#dce8dd}
+*{box-sizing:border-box}
+body{margin:0;background:#f5f8f5;color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;padding:24px 14px}
+main{max-width:620px;margin:0 auto;background:white;border:1px solid var(--line);border-radius:22px;padding:24px;box-shadow:0 8px 28px #26332a0b}
+h1{font-size:23px;margin:0 0 7px;color:var(--deep)}
+.sub{color:var(--muted);font-size:14px;margin:0 0 22px}
+label{display:block;font-size:14px;font-weight:650;margin-bottom:8px}
+.inputrow{display:flex;gap:8px}
+input{min-width:0;flex:1;border:1px solid #cbdccf;border-radius:12px;padding:13px 14px;font-size:16px;outline-color:var(--green)}
+button{border:0;border-radius:12px;background:var(--green);color:#203528;font-weight:750;padding:0 18px;font-size:15px;cursor:pointer}
+button:hover{background:#75a982}
+.examples{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 20px}
+.examples button{background:var(--pale);color:#45634c;padding:7px 11px;font-size:13px;font-weight:650}
+.result{display:none;border:1px solid var(--line);border-radius:16px;padding:17px;margin-top:18px}
+.result.show{display:block}
+.resulttop{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.word{font-size:20px;font-weight:750}
+.pill{font-size:12px;font-weight:700;padding:5px 10px;border-radius:99px;background:var(--pale);color:#45634c;white-space:nowrap}
+.answer{font-size:25px;font-weight:800;margin:12px 0 3px;color:var(--deep)}
+.parts{color:var(--muted);font-size:14px;margin:0 0 12px}
+.explain{background:#f4f8f4;border-radius:11px;padding:12px;font-size:14px;line-height:1.6}
+.note{font-size:12px;color:var(--muted);line-height:1.6;margin-top:18px}
+.error{color:#9b4d42;font-size:14px;margin-top:12px;display:none}
+footer{font-size:12px;color:#849087;text-align:center;margin-top:18px}
+</style>
+</head>
+<body>
+<main>
+  <h1>초로기의 단어 짜임 분석기</h1>
+  <p class="sub">단어를 입력하면 단일어·합성어·파생어를 구별해드려요.</p>
+  <label for="word">분석할 단어</label>
+  <div class="inputrow">
+    <input id="word" type="text" placeholder="예: 과학" autocomplete="off">
+    <button id="analyze">분석하기</button>
+  </div>
+  <div class="examples" aria-label="예시 단어">
+    <p>등록된 단어: <span id="count">75</span>개</p>
+    <button type="button" data-word="나팔꽃">나팔꽃</button>
+    <button type="button" data-word="한여름">한여름</button>
+    <button type="button" data-word="잔걱정">잔걱정</button>
+    <button type="button" data-word="뛰어가다">뛰어가다</button>
+    <button type="button" data-word="보름달">보름달</button>
+  </div>
+  <div id="error" class="error">죄송합니다. 아직 분석 자료에 없는 단어예요. 다른 단어를 입력해 주세요 :)</div>
+  <section id="result" class="result" aria-live="polite">
+    <div class="resulttop"><span id="resultWord" class="word"></span><span id="category" class="pill"></span></div>
+    <div id="type" class="answer"></div>
+    <p id="parts" class="parts"></p>
+    <div id="explain" class="explain"></div>
+  </section>
+  <p class="note">※ 이 버전은 예시 단어 사전에 등록된 단어를 판별해요. 모든 한국어 단어를 자동으로 분석하는 완전한 형태소 분석기는 아니며, 사전에 없는 단어는 결과를 단정하지 않아요. 단어는 자주 추가하려고 노력하고 있어요. 많은 이용 부탁드려요.</p>
+  <footer>sage green edition · 학습용 도구</footer>
+</main>
+<script>
+// 단어 사전: 새 단어는 아래 항목들과 같은 모양으로 추가하면 돼요.
+const dictionary = {
+ "배": ["단일어", "단일어", "배", "하나의 어근으로 이루어진 단어예요."],
+ "병": ["단일어", "단일어", "병", "하나의 어근으로 이루어진 단어예요."],
+ "물": ["단일어", "단일어","물", "하나의 어근으로 이루어진 단어예요."],
+ "불": ["단일어", "단일어", "불", "하나의 어근으로 이루어진 단어예요."],
+ "해": ["단일어", "단일어", "해", "하나의 어근으로 이루어진 단어예요."],
+ "꽃": ["단일어", "단일어", "꽃", "하나의 어근으로 이루어진 단어예요."],
+ "눈": ["단일어", "단일어", "눈", "하나의 어근으로 이루어진 단어예요."],
+ "곰": ["단일어", "단일어", "곰", "하나의 어근으로 이루어진 단어예요."],
+ "퍼즐": ["단일어", "단일어", "퍼즐", "하나의 어근으로 이루어진 단어예요."],
+ "사과": ["단일어", "단일어", "사과", "하나의 어근으로 이루어진 단어예요."],
+ "소": ["단일어", "단일어", "소", "하나의 어근으로 이루어진 단어예요."],
+ "나무": ["단일어", "단일어", "나무", "하나의 어근으로 이루어진 단어예요."],
+ "뱀": ["단일어", "단일어", "뱀", "하나의 어근으로 이루어진 단어예요."],
+ "손": ["단일어", "단일어", "손", "하나의 어근으로 이루어진 단어예요."],
+ "발": ["단일어", "단일어", "발", "하나의 어근으로 이루어진 단어예요."],
+ "말": ["단일어", "단일어", "말", "하나의 어근으로 이루어진 단어예요."],
+ "소리": ["단일어", "단일어", "소리", "하나의 어근으로 이루어진 단어예요."],
+ "가다": ["단일어", "단일어", "가다", "하나의 어근으로 이루어진 단어예요."],
+ "자다": ["단일어", "단일어", "자다", "하나의 어근으로 이루어진 단어예요."],
+ "버스": ["단일어", "단일어", "버스", "하나의 어근으로 이루어진 단어예요."],
+ "책": ["단일어", "단일어", "책", "하나의 어근으로 이루어진 단어예요."],
+ "산새": ["복합어", "합성어", "산 + 새", "두 어근이 결합한 단어예요."],
+ "산불": ["복합어", "합성어", "산 + 불", "두 어근이 결합한 단어예요."],
+ "산길": ["복합어", "합성어", "산 + 길", "두 어근이 결합한 단어예요."],
+ "들길": ["복합어", "합성어", "들 + 길", "두 어근이 결합한 단어예요."],
+ "들판": ["복합어", "합성어", "들 + 판", "두 어근이 결합한 단어예요."],
+ "들꽃": ["복합어", "합성어", "들 + 꽃", "두 어근이 결합한 단어예요."],
+ "풀꽃": ["복합어", "합성어", "풀 + 꽃", "두 어근이 결합한 단어예요."],
+ "꽃씨": ["복합어", "합성어", "꽃 + 씨", "두 어근이 결합한 단어예요."],
+ "꽃길": ["복합어", "합성어", "꽃 + 길", "두 어근이 결합한 단어예요."],
+ "꽃잎": ["복합어", "합성어", "꽃 + 잎", "두 어근이 결합한 단어예요."],
+ "꽃밭": ["복합어", "합성어", "꽃 + 밭", "두 어근이 결합한 단어예요."],
+ "눈꽃": ["복합어", "합성어", "눈 + 꽃", "두 어근이 결합한 단어예요."],
+ "눈사람": ["복합어", "합성어", "눈 + 사람", "두 어근이 결합한 단어예요."],
+ "눈빛": ["복합어", "합성어", "눈 + 빛", "두 어근이 결합한 단어예요."],
+ "눈길": ["복합어", "합성어", "눈 + 길", "두 어근이 결합한 단어예요."],
+ "눈앞": ["복합어", "합성어", "눈 + 앞", "두 어근이 결합한 단어예요."],
+ "발끝": ["복합어", "합성어", "발 + 끝", "두 어근이 결합한 단어예요."],
+ "손끝": ["복합어", "합성어", "손 + 끝", "두 어근이 결합한 단어예요."],
+ "코끝": ["복합어", "합성어", "코 + 끝", "두 어근이 결합한 단어예요."],
+ "팔다리": ["복합어", "합성어", "팔 + 다리", "두 어근이 결합한 단어예요."],
+ "발바닥": ["복합어", "합성어", "발 + 바닥", "두 어근이 결합한 단어예요."],
+ "손바닥": ["복합어", "합성어", "손 + 바닥", "두 어근이 결합한 단어예요."],
+ "발등": ["복합어", "합성어", "발 + 등", "두 어근이 결합한 단어예요."],
+ "손등": ["복합어", "합성어", "손 + 등", "두 어근이 결합한 단어예요."],
+ "발목": ["복합어", "합성어", "발 + 목", "두 어근이 결합한 단어예요."],
+ "손목": ["복합어", "합성어", "손 + 목", "두 어근이 결합한 단어예요."],
+ "물방울": ["복합어", "합성어", "물 + 방울", "두 어근이 결합한 단어예요."],
+ "감나무": ["복합어", "합성어", "감 + 나무", "두 어근이 결합한 단어예요."],
+ "과학": ["단일어", "단일어", "과학", "하나의 어근으로 이루어진 단어예요."],
+ "과목": ["단일어", "단일어", "과목", "하나의 어근으로 이루어진 단어예요."],
+ "가방": ["단일어", "단일어", "가방", "하나의 어근으로 이루어진 단어예요."],
+ "산나물": ["복합어", "합성어", "산 + 나물","두 어근이 결합한 단어예요."],
+ "가다": ["단일어","단일어","가다","하나의 어근으로 이루어진 단어예요."],
+ "뛰어가다": ["복합어","합성어","뛰- + 가-","두 어근이 결합한 단어예요."],
+ "나팔꽃": ["복합어","합성어","나팔 + 꽃","두 어근이 결합한 단어예요."],
+ "오가다": ["복합어","합성어","오- + 가-","두 어근이 결합한 단어예요."],
+ "날아오르다": ["복합어","합성어","날- + 오르-","두 어근이 결합한 단어예요."],
+ "한여름": ["복합어","파생어","한- + 여름","접두사 ‘한-’이 어근 ‘여름’에 붙은 단어예요."],
+ "좁쌀": ["복합어","합성어","좁- + 쌀","두 어근이 결합한 단어예요."],
+ "어제오늘": ["복합어","합성어","어제 + 오늘","두 어근이 결합한 단어예요."],
+ "건너가다": ["복합어","합성어","건너- + 가-","두 어근이 결합한 단어예요."],
+ "보름달": ["복합어","합성어","보름 + 달","두 어근이 결합한 단어예요."],
+ "잔걱정": ["복합어","파생어","잔- + 걱정","접두사 ‘잔-’이 어근 ‘걱정’에 붙은 단어예요."],
+ "맨손": ["복합어","파생어","맨- + 손","접두사 ‘맨-’이 어근 ‘손’에 붙은 단어예요."],
+ "풋사과": ["복합어","파생어","풋- + 사과","접두사 ‘풋-’이 어근 ‘사과’에 붙은 단어예요."],
+ "덧신": ["복합어","파생어","덧- + 신","접두사 ‘덧-’이 어근 ‘신’에 붙은 단어예요."],
+ "헛소문": ["복합어","파생어","헛- + 소문","접두사 ‘헛-’이 어근 ‘소문’에 붙은 단어예요."],
+ "먹이": ["복합어","파생어","먹- + -이","어근 ‘먹-’에 접미사 ‘-이’가 붙은 단어예요."],
+ "웃음": ["복합어","파생어","웃- + -음","어근 ‘웃-’에 접미사 ‘-음’이 붙은 단어예요."],
+ "지우개": ["복합어","파생어","지우- + -개","어근 ‘지우-’에 접미사 ‘-개’가 붙은 단어예요."],
+ "덮개": ["복합어","파생어","덮- + -개","어근 ‘덮-’에 접미사 ‘-개’가 붙은 단어예요."],
+ "눈물": ["복합어","합성어","눈 + 물","두 어근이 결합한 단어예요."],
+ "꽃밭": ["복합어","합성어","꽃 + 밭","두 어근이 결합한 단어예요."],
+ "밤낮": ["복합어","합성어","밤 + 낮","두 어근이 결합한 단어예요."],
+ "돌다리": ["복합어","합성어","돌 + 다리","두 어근이 결합한 단어예요."]};
+  
+const input=document.getElementById('word');
+const result=document.getElementById('result');
+const error=document.getElementById('error');
+function analyze(){
+ const w=input.value.trim();
+ result.classList.remove('show'); error.style.display='none';
+ if(!w){input.focus();return;}
+ const data=dictionary[w];
+ if(!data){error.style.display='block';return;}
+ document.getElementById('resultWord').textContent=w;
+ document.getElementById('category').textContent=data[0];
+ document.getElementById('type').textContent=data[1];
+ document.getElementById('parts').textContent=data[2]||'';
+ document.getElementById('explain').textContent=data[3];
+ result.classList.add('show');
+}
+document.getElementById('analyze').addEventListener('click',analyze);
+input.addEventListener('keydown',e=>{if(e.key==='Enter')analyze();});
+document.querySelectorAll('[data-word]').forEach(b=>b.addEventListener('click',()=>{input.value=b.dataset.word;analyze();}));
+</script>
+</body>
+</html>
